@@ -1,4 +1,143 @@
-# AabResGuard
+# AabResGuard — 现代化 fork（ZHDelete）
+
+> **本仓库是 [bytedance/AabResGuard](https://github.com/bytedance/AabResGuard) 的现代化 fork。**
+> 原项目自 2020 年 4 月停更（AGP 4.1 / Gradle 6.7.1 / Bundletool 0.10），社区 fork [martinloren/AabResGuard](https://github.com/martinloren/AabResGuard) 仅做了小升级（AGP 4.2 / Bundletool 0.12），且使用时被发现强制要求 `com.google.android.material:material:1.6.0`，否则 aabResGuard 任务报错。
+>
+> 本 fork 把工具链整体推到 **AGP 8.x / Gradle 8.x / Bundletool 1.15** ，**不再受 material 1.6.0 限制**（实测 sample 用 `material:1.10.0` 跑通混淆任务，包大小 4.4MB → 4.2MB）。
+
+## 本次改动总览（2026-05-08）
+
+### 工具链升级
+| 组件 | 原版 | 本 fork |
+|---|---|---|
+| Gradle Wrapper | 6.7.1 | **8.7** |
+| Android Gradle Plugin | 4.1.0 | **8.5.2** |
+| Kotlin | 1.3.61 | **1.9.24** |
+| Bundletool | 0.10.0 | **1.15.6** |
+| aapt2-proto | 0.4.0 | **8.5.2-11315950** |
+| Java target | 8 | **11** |
+| compileSdk / targetSdk | 28 | **34** |
+| minSdk | 15 | **21** |
+| Support 库 | `com.android.support:*` 28.0.0 | **AndroidX**（`androidx.appcompat:1.7.0` 等） |
+| Shadow 插件 | 4.0.4 | **8.1.1** |
+| Guava / commons-io / dom4j | 旧版 | 33.0.0-jre / 2.15.1 / 2.1.4 |
+
+### 代码层面适配
+- **plugin 模块**：删除已被 AGP 8 移除的私有 API `VariantScope` import；用公开接口 `ModuleComponentIdentifier` 替换私有的 `DefaultModuleComponentIdentifier`；为 `AabResGuardTask` 所有属性加 `@get:Internal` 注解（满足 Gradle 8 严格 task 校验）。
+- **core 模块**：适配 bundletool 0.10 → 1.15 的 API 变更：
+  - `InMemoryModuleEntry.ofFile()` → `ModuleEntry.builder().setPath().setContent(ByteSource.wrap()).build()`
+  - `withMessage(...)` → `withInternalMessage(...)`（共 14 处）
+  - `BundleMetadata.getFileDataMap` → `getFileContentMap`（返回 `ImmutableMap<ZipPath, ByteSource>`）
+  - `BufferedIo.inputStream(ZipFile, ZipEntry)` 重载已移除，改用 `zipFile.getInputStream(entry)` + `BufferedInputStream`
+- 借鉴 martinloren fork 的修复：`ResourcesObfuscator` 在 `resources-mapping.txt` 已存在时**自动覆盖**，而不是抛 `File already exists` 异常。
+- **sample 模块**：迁移到 AndroidX，`compileSdk/targetSdk = 34`，`minSdk = 21`；加入 `material:1.10.0` 用于验证旧版 1.6.0 限制已解除。
+- **构建脚本**：移除已停服的 `jcenter()`、`bintray`、`digital.wup.android-maven-publish`；统一改用 Gradle 内置 `maven-publish`。
+
+### 发布坐标变更
+为兼容 JitPack 的多模块发布规范，maven 坐标从 `com.bytedance.android:aabresguard-plugin` 改为：
+
+| 旧坐标 | 新坐标 |
+|---|---|
+| `com.bytedance.android:aabresguard-plugin:0.1.9` | `com.github.ZHDelete.AabResGuard:plugin:0.2.0` |
+| `com.bytedance.android:aabresguard-core:0.1.9` | `com.github.ZHDelete.AabResGuard:core:0.2.0` |
+
+### 已知限制
+- core 模块的单元测试因 `Aapt2Command` 包路径变更等深层 API 差异未适配，PoC 阶段已禁用 `compileTestJava` 和 `test` 任务。后续单独修复。
+- 仅在 macOS 14 / JDK 17 / Gradle 8.7 / AGP 8.5.2 环境下验证通过。
+
+## 通过 JitPack 在你的 Android 项目中使用本 fork
+
+### 1. 环境前置要求
+
+| 组件 | 最低要求 |
+|---|---|
+| JDK | 17 |
+| Gradle | 8.x（推荐 8.7+） |
+| AGP | 8.0+（推荐 8.5.2） |
+| compileSdk | 34+ |
+| minSdk | 21+ |
+
+### 2. 根 `build.gradle` 添加 JitPack 仓库 + classpath 依赖
+
+```gradle
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.5.2'
+        classpath 'com.github.ZHDelete.AabResGuard:plugin:0.2.0'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+    }
+}
+```
+
+### 3. app 模块 `build.gradle` 应用插件
+
+```gradle
+apply plugin: 'com.android.application'
+apply plugin: 'com.bytedance.android.aabResGuard'
+
+android {
+    namespace 'com.your.package'
+    compileSdk 34
+    defaultConfig {
+        minSdk 21
+        targetSdk 34
+        // ...
+    }
+}
+
+aabResGuard {
+    enableObfuscate = true
+    // mappingFile = file("mapping.txt").toPath()  // 可选：增量混淆
+    whiteList = [
+        "*.R.raw.*",
+        "*.R.drawable.icon",
+        // Firebase / Google Services 必加白名单
+        "*.R.string.google_app_id",
+        "*.R.string.gcm_defaultSenderId",
+        "*.R.string.default_web_client_id",
+        "*.R.string.firebase_database_url",
+        "*.R.string.google_api_key",
+    ]
+    obfuscatedBundleFileName = "obfuscated-app.aab"
+    mergeDuplicatedRes = true
+    enableFilterFiles = false
+    filterList = []
+    enableFilterStrings = false
+    languageWhiteList = ["en", "zh"]
+}
+```
+
+### 4. 执行混淆打包
+
+```bash
+./gradlew clean :app:bundleRelease --stacktrace
+```
+
+混淆产物会出现在 `app/build/outputs/bundle/release/`：
+- `obfuscated-app.aab`：混淆后的 AAB
+- `resources-mapping.txt`：资源混淆映射（保留以备增量混淆 / 调试）
+
+验证混淆是否生效：
+```bash
+unzip -l app/build/outputs/bundle/release/obfuscated-app.aab | head -40
+# 看到大量 base/res/a/a.xml、base/res/b/b.xml 这种短名 = 成功
+```
+
+---
+
+# AabResGuard（原 README）
 <h1 align="center">
   <img src="wiki/images/logo.png" height="220" width="460"/>
   <p align="center" style="font-size: 0.3em">The tool of obfuscated aab resources</p>
