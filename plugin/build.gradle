@@ -7,20 +7,20 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation gradleApi()
     implementation localGroovy()
-    compileOnly deps.gradle.agp
+    // 用 gradle-api 替代完整 gradle 包，避免私有 API 牵扯
+    compileOnly "com.android.tools.build:gradle-api:${versions.agp}"
+    compileOnly "com.android.tools.build:gradle:${versions.agp}"
 
     implementation deps.kotlin.stdlib
-    implementation deps.kotlin.plugin
-    compileOnly deps.aabresguard.core
-    api(deps.aabresguard.core) {
-        exclude group: "com.google.guava", module: "guava"
-        exclude group: "com.android.tools.build", module: "gradle"
+    // 直接 project 依赖 core 模块，简化迭代；发布时再切回 shadow jar 坐标
+    api project(":core")
+}
+
+sourceCompatibility = JavaVersion.VERSION_11
+targetCompatibility = JavaVersion.VERSION_11
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    kotlinOptions {
+        jvmTarget = "11"
     }
 }
-
-configurations {
-    all*.exclude group: "com.android.tools.build", module: "bundletool"
-}
-
-sourceCompatibility = versions.java
-targetCompatibility = versions.java

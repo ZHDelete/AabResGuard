@@ -1,13 +1,13 @@
 package com.bytedance.android.plugin.tasks
 
 import com.android.build.gradle.api.ApplicationVariant
-import com.android.build.gradle.internal.scope.VariantScope
 import com.bytedance.android.aabresguard.commands.ObfuscateBundleCommand
 import com.bytedance.android.plugin.extensions.AabResGuardExtension
 import com.bytedance.android.plugin.internal.getBundleFilePath
 import com.bytedance.android.plugin.internal.getSigningConfig
 import com.bytedance.android.plugin.model.SigningConfig
 import org.gradle.api.DefaultTask
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.nio.file.Path
@@ -18,10 +18,15 @@ import java.nio.file.Path
  */
 open class AabResGuardTask : DefaultTask() {
 
+    @get:Internal
     private lateinit var variant: ApplicationVariant
+    @get:Internal
     lateinit var signingConfig: SigningConfig
+    @get:Internal
     var aabResGuard: AabResGuardExtension = project.extensions.getByName("aabResGuard") as AabResGuardExtension
+    @get:Internal
     private lateinit var bundlePath: Path
+    @get:Internal
     private lateinit var obfuscatedBundlePath: Path
 
     init {
@@ -37,6 +42,7 @@ open class AabResGuardTask : DefaultTask() {
         obfuscatedBundlePath = File(bundlePath.toFile().parentFile, aabResGuard.obfuscatedBundleFileName).toPath()
     }
 
+    @Internal
     fun getObfuscatedBundlePath(): Path {
         return obfuscatedBundlePath
     }

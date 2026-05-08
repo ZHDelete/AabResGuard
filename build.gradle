@@ -4,23 +4,15 @@ buildscript {
     apply from: rootProject.file("gradle/config.gradle")
     repositories {
         google()
-        jcenter()
+        mavenCentral()
+        gradlePluginPortal()
         if ("true".equalsIgnoreCase(System.getProperty('useLocalMaven', "false"))) {
             println "use local repo"
             mavenLocal()
-        } else {
-            println "use remove repo"
-            maven { url findProperty("RELEASE_REPOSITORY_URL") }
-            maven { url findProperty("SNAPSHOT_REPOSITORY_URL") }
-        }
-        maven {
-            url "https://plugins.gradle.org/m2/"
         }
     }
     dependencies {
-        classpath deps.plugin.digital
-        classpath deps.plugin.shadow
-        classpath deps.plugin['bintray-plugin']
+        classpath "com.github.johnrengelman:shadow:${versions.shadow}"
         classpath deps.gradle.agp
         classpath deps.kotlin.plugin
 
@@ -31,14 +23,15 @@ buildscript {
 }
 
 allprojects {
+    // JitPack 多模块项目命名规范：消费方坐标 = com.github.<user>.<repo>:<sub-module>:<tag>
+    // group 必须包含 .<repo>，确保 plugin pom 中对 core 的引用走 JitPack 同一路径模式。
+    group = 'com.github.ZHDelete.AabResGuard'
+    version = versions.aabresguard
     repositories {
         google()
-        jcenter()
+        mavenCentral()
         if ("true".equalsIgnoreCase(System.getProperty('useLocalMaven', "false"))) {
             mavenLocal()
-        } else {
-            maven { url findProperty("RELEASE_REPOSITORY_URL") }
-            maven { url findProperty("SNAPSHOT_REPOSITORY_URL") }
         }
     }
 }

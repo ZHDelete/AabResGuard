@@ -1,6 +1,6 @@
 package com.bytedance.android.aabresguard.bundle;
 
-import android.support.annotation.NonNull;
+import androidx.annotation.NonNull;
 
 import com.android.aapt.Resources;
 

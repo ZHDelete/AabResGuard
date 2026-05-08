@@ -1,82 +1,43 @@
-apply plugin: 'digital.wup.android-maven-publish'
+// 升级后改用内置 maven-publish + shadow 插件的 publish。
+// JitPack 友好：artifactId 自动取 project.name（即 "core"），group 走 root project 的 'com.github.ZHDelete'。
+apply plugin: 'maven-publish'
 
 task sourcesJar(type: Jar) {
-    from sourceSets.main.java.srcDirs
-    classifier = 'sources'
-    version = versions[ARTIFACT_ID]
+    // 仅打包用户编写的 Java 源码，避免拉入 generated/source/proto
+    from sourceSets.main.java
+    exclude '**/generated/**'
+    archiveClassifier = 'sources'
 }
 
 task javadocJar(type: Jar, dependsOn: javadoc) {
-    classifier = 'javadoc'
+    archiveClassifier = 'javadoc'
     from javadoc.destinationDir
-    version = versions[ARTIFACT_ID]
-}
-
-def releasesRepoUrl = System.getProperty("RELEASE_REPOSITORY_URL")
-def snapshotsRepoUrl = System.getProperty("SNAPSHOT_REPOSITORY_URL")
-def publishUrl = versions[ARTIFACT_ID].endsWith('SNAPSHOT') ? snapshotsRepoUrl : releasesRepoUrl
-def publishUserName = System.getProperty("NEXUS_USERNAME")
-def publishPassword = System.getProperty("NEXUS_PASSWORD")
-
-println "-------publish info---------"
-println "url: $publishUrl"
-println "username: $publishUserName"
-println "password: $publishPassword"
-
-apply plugin: 'maven-publish'
-
-def pomConfig = {
-    licenses {
-        license {
-            name "The Apache Software License, Version 2.0"
-            url "http://www.apache.org/licenses/LICENSE-2.0.txt"
-            distribution "repo"
-        }
-    }
-    developers {
-        developer {
-            id bintrayInfo.developer.id
-            name bintrayInfo.developer.name
-            email bintrayInfo.developer.email
-        }
-    }
-    scm {
-        url bintrayInfo.repo.siteUrl
-    }
 }
 
 publishing {
     publications {
         MyPublication(MavenPublication) { publication ->
             project.shadow.component(publication)
-            groupId GROUP_ID
-            artifactId ARTIFACT_ID
-            version versions[ARTIFACT_ID]
-
+            // 不显式 set groupId / artifactId / version：让 maven-publish 用 project 默认值
+            // (group=allprojects.group, artifactId=project.name, version=allprojects.version)
             artifact sourcesJar
             artifact javadocJar
 
-            pom.withXml {
-                def root = asNode()
-                root.appendNode('description', bintrayInfo.repo.description)
-                root.appendNode('name', bintrayInfo.repo.name)
-                root.appendNode('url', bintrayInfo.repo.siteUrl)
-                root.children().last() + pomConfig
-            }
-        }
-    }
-
-    if (!System.getProperty("uploadToBintray", "false").equalsIgnoreCase("true")) {
-        repositories {
-            maven {
-                url = publishUrl
-                credentials {
-                    username = publishUserName
-                    password = publishPassword
+            pom {
+                name = project.name
+                description = "The tool of obfuscated aab resources"
+                url = "https://github.com/ZHDelete/AabResGuard"
+                licenses {
+                    license {
+                        name = "The Apache Software License, Version 2.0"
+                        url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+                    }
                 }
             }
         }
     }
+    repositories {
+        // 默认走 mavenLocal()，sample 引用方使用 mavenLocal() 即可消费
+        mavenLocal()
+    }
 }
-
-apply from: "$rootDir/gradle/publish-bintray.gradle"

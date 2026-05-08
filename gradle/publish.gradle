@@ -1,61 +1,38 @@
-apply plugin: 'digital.wup.android-maven-publish'
+// 升级后改用内置 maven-publish；仅发布到 mavenLocal()。
+// JitPack 友好：artifactId 自动取 project.name（即 "plugin"）。
+apply plugin: 'maven-publish'
 
 task sourcesJar(type: Jar) {
     from sourceSets.main.java.srcDirs
-    classifier = 'sources'
-    version = versions[ARTIFACT_ID]
+    archiveClassifier = 'sources'
 }
 
 task javadocJar(type: Jar, dependsOn: javadoc) {
-    classifier = 'javadoc'
+    archiveClassifier = 'javadoc'
     from javadoc.destinationDir
-    version = versions[ARTIFACT_ID]
 }
-
-def releasesRepoUrl = System.getProperty("RELEASE_REPOSITORY_URL")
-def snapshotsRepoUrl = System.getProperty("SNAPSHOT_REPOSITORY_URL")
-def publishUrl = versions[ARTIFACT_ID].endsWith('SNAPSHOT') ? snapshotsRepoUrl : releasesRepoUrl
-def publishUserName = System.getProperty("NEXUS_USERNAME")
-def publishPassword = System.getProperty("NEXUS_PASSWORD")
-
-println "-------publish info---------"
-println "url: $publishUrl"
-println "username: $publishUserName"
-println "password: $publishPassword"
 
 publishing {
-    if (!System.getProperty("uploadToBintray", "false").equalsIgnoreCase("true")) {
-        repositories {
-            maven {
-                url = publishUrl
-                credentials {
-                    username = publishUserName
-                    password = publishPassword
-                }
-            }
-            if (System.getProperty("useLocalMaven", "false").equalsIgnoreCase("true")) {
-                maven {
-                    url = "${rootProject.projectDir}/repo"
+    publications {
+        MyPublication(MavenPublication) {
+            from components.java
+            artifact sourcesJar
+            artifact javadocJar
+
+            pom {
+                name = project.name
+                description = "AabResGuard Gradle plugin"
+                url = "https://github.com/ZHDelete/AabResGuard"
+                licenses {
+                    license {
+                        name = "The Apache Software License, Version 2.0"
+                        url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+                    }
                 }
             }
         }
     }
-
-    if (project.plugins.hasPlugin("java-library") || project.plugins.hasPlugin("java")) {
-        publications {
-            MyPublication(MavenPublication) {
-                from components.java
-                artifact sourcesJar
-                artifact javadocJar
-
-                groupId GROUP_ID
-                artifactId ARTIFACT_ID
-                version versions[ARTIFACT_ID]
-            }
-        }
-    } else {
-        throw new GradleScriptException("java-library plugin required")
+    repositories {
+        mavenLocal()
     }
 }
-
-apply from: "$rootDir/gradle/publish-bintray.gradle"

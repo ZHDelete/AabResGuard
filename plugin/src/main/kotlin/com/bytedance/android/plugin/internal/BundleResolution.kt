@@ -1,16 +1,11 @@
 package com.bytedance.android.plugin.internal
 
 import com.android.build.gradle.api.ApplicationVariant
-import com.android.build.gradle.internal.scope.VariantScope
 import org.gradle.api.Project
 import java.io.File
 import java.nio.file.Path
 
-/**
- * Created by YangJing on 2020/01/07 .
- * Email: yangjing.yeoh@bytedance.com
- */
-internal fun getBundleFilePath(project: Project, variant:ApplicationVariant): Path {
+internal fun getBundleFilePath(project: Project, variant: ApplicationVariant): Path {
     val agpVersion = getAGPVersion(project)
     val flavor = variant.name
     return when {
@@ -20,12 +15,10 @@ internal fun getBundleFilePath(project: Project, variant:ApplicationVariant): Pa
             getBundleFileForAGP32To33(project, flavor).toPath()
         }
         // AGP3.4.0+: use FinalizeBundleTask sign bundle file
-        // packageBundle task bundleLocation is intermediates dir
-        // The finalize bundle file path: FinalizeBundleTask.finalBundleLocation
         agpVersion.startsWith("3.4") || agpVersion.startsWith("3.5") -> {
             getBundleFileForAGP34To35(project, flavor).toPath()
         }
-        // AGP4.0+: removed finalBundleLocation field, and finalBundleFile is public field
+        // AGP4.0+ 至 AGP8.x: finalBundleFile 是 RegularFileProperty，反射拿
         else -> {
             getBundleFileForAGP40After(project, flavor).toPath()
         }

@@ -152,21 +152,16 @@ public class BundleFileFilter {
      */
     private BundleMetadata filterMetaData() {
         BundleMetadata.Builder builder = BundleMetadata.builder();
-        Stream.of(rawAppBundle.getBundleMetadata())
-                .map(BundleMetadata::getFileDataMap)
-                .map(ImmutableMap::entrySet)
-                .flatMap(Collection::stream)
-                .filter(entry -> {
-                    ZipPath entryZipPath = ZipPath.create(AppBundle.METADATA_DIRECTORY + "/" + entry.getKey());
-                    if (getMatchedFilterRule(entryZipPath) != null) {
-                        System.out.println(String.format("[filter] metadata file is filtered, path: %s", entryZipPath));
-                        filterTotalCount += 1;
-                        filterTotalSize += AppBundleUtils.getZipEntrySize(bundleZipFile, entryZipPath);
-                        return false;
-                    }
-                    return true;
-                })
-                .forEach(entry -> builder.addFile(entry.getKey(), entry.getValue()));
+        // bundletool 1.15: getFileContentMap 返回 ImmutableMap<ZipPath, ByteSource>
+        rawAppBundle.getBundleMetadata().getFileContentMap().forEach((zipPath, content) -> {
+            if (getMatchedFilterRule(zipPath) != null) {
+                System.out.println(String.format("[filter] metadata file is filtered, path: %s", zipPath));
+                filterTotalCount += 1;
+                filterTotalSize += AppBundleUtils.getZipEntrySize(bundleZipFile, zipPath);
+                return;
+            }
+            builder.addFile(zipPath, content);
+        });
         return builder.build();
     }
 

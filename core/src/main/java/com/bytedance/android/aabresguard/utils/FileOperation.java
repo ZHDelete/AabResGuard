@@ -132,10 +132,8 @@ public class FileOperation {
 
     public static long getZipPathFileSize(ZipFile zipFile, ZipEntry zipEntry) {
         long size = 0;
-        try {
-            InputStream is = BufferedIo.inputStream(zipFile, zipEntry);
+        try (InputStream is = new java.io.BufferedInputStream(zipFile.getInputStream(zipEntry))) {
             size = is.available();
-            is.close();
         } catch (IOException e) {
             e.printStackTrace();
         }

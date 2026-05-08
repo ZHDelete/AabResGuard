@@ -4,11 +4,11 @@ import com.android.aapt.Resources;
 import com.android.tools.build.bundletool.model.AppBundle;
 import com.android.tools.build.bundletool.model.BundleModule;
 import com.android.tools.build.bundletool.model.BundleModuleName;
-import com.android.tools.build.bundletool.model.InMemoryModuleEntry;
 import com.android.tools.build.bundletool.model.ModuleEntry;
 import com.android.tools.build.bundletool.model.ResourceTableEntry;
 import com.android.tools.build.bundletool.model.ZipPath;
 import com.android.tools.build.bundletool.model.utils.ResourcesUtils;
+import com.google.common.io.ByteSource;
 import com.bytedance.android.aabresguard.bundle.AppBundleUtils;
 import com.bytedance.android.aabresguard.bundle.ResourcesTableBuilder;
 import com.bytedance.android.aabresguard.bundle.ResourcesTableOperation;
@@ -22,6 +22,8 @@ import com.google.common.collect.ImmutableMap;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,7 +39,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
-import static com.android.tools.build.bundletool.model.utils.files.FilePreconditions.checkFileDoesNotExist;
 import static com.bytedance.android.aabresguard.bundle.AppBundleUtils.getEntryNameByResourceName;
 import static com.bytedance.android.aabresguard.bundle.AppBundleUtils.getTypeNameByResourceName;
 import static com.bytedance.android.aabresguard.bundle.ResourcesTableOperation.checkConfiguration;
@@ -71,7 +72,11 @@ public class ResourcesObfuscator {
         this.bundleZipFile = new ZipFile(bundlePath.toFile());
 
         outputMappingPath = new File(outputLogLocationDir.toFile(), FILE_MAPPING_NAME).toPath();
-        checkFileDoesNotExist(outputMappingPath);
+        // 旧版本会在已存在时报错；改为自动覆盖以适配重复执行的场景（参考 martinloren fork）
+        if (Files.exists(outputMappingPath, new LinkOption[0])) {
+            logger.warning("Mapping file " + outputMappingPath + " already exists; deleting before regeneration.");
+            Files.delete(outputMappingPath);
+        }
 
         this.rawAppBundle = rawAppBundle;
         this.whiteListRules = whiteListRules;
@@ -266,7 +271,11 @@ public class ResourcesObfuscator {
             String bundleRawPath = bundleModule.getName().getName() + "/" + entry.getPath().toString();
             String obfuscatedPath = obfuscatedEntryMap.get(bundleRawPath);
             if (obfuscatedPath != null) {
-                ModuleEntry obfuscatedEntry = InMemoryModuleEntry.ofFile(obfuscatedPath, AppBundleUtils.readByte(bundleZipFile, entry, bundleModule));
+                byte[] entryBytes = AppBundleUtils.readByte(bundleZipFile, entry, bundleModule);
+                ModuleEntry obfuscatedEntry = ModuleEntry.builder()
+                        .setPath(ZipPath.create(obfuscatedPath))
+                        .setContent(ByteSource.wrap(entryBytes))
+                        .build();
                 obfuscateEntries.add(obfuscatedEntry);
             } else {
                 obfuscateEntries.add(entry);
