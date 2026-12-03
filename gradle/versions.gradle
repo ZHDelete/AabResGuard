@@ -2,7 +2,7 @@ def versions = [:]
 versions.agp = "8.5.2"
 versions.kotlin = "1.9.24"
 versions.java = "11"
-versions.aabresguard = "0.2.0"
+versions.aabresguard = "0.2.1"
 // android
 versions.compileSdkVersion = 34
 versions.minSdkVersion = 21

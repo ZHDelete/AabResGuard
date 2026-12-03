@@ -1,38 +1,34 @@
 package com.bytedance.android.plugin.internal
 
-import com.android.build.gradle.api.ApplicationVariant
+import com.android.build.api.dsl.ApkSigningConfig
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationVariant
 import com.bytedance.android.plugin.model.SigningConfig
 import org.gradle.api.Project
 
 /**
  * Created by YangJing on 2020/01/06 .
  * Email: yangjing.yeoh@bytedance.com
+ *
+ * 新版 Variant 接口里的 signingConfig 不暴露 keystore 路径和密码，
+ * 所以从 DSL 里按「productFlavor 优先、否则 buildType」的顺序取，和 AGP 自己选签名配置的顺序一致。
  */
 internal fun getSigningConfig(project: Project, variant: ApplicationVariant): SigningConfig {
-    val agpVersion = getAGPVersion(project)
-    // get signing config
-    return when {
-        // AGP3.2+: use VariantScope.getVariantConfiguration.getSigningConfig
-        agpVersion.startsWith("3.") -> {
-            getSigningConfigForAGP3(project, variant)
-        }
-        // AGP4.0+: VariantScope class removed getVariantConfiguration method.
-        // VariantManager add getBuildTypes method
-        // Use BuildType.getSigningConfig method to get signingConfig
-        else -> {
-            getSigningConfigForAGP4(agpVersion, project, variant)
+    val android = project.extensions.getByType(ApplicationExtension::class.java)
+
+    var dslConfig: ApkSigningConfig? = null
+    for ((_, flavorName) in variant.productFlavors) {
+        val flavorConfig = android.productFlavors.findByName(flavorName)?.signingConfig
+        if (flavorConfig != null) {
+            dslConfig = flavorConfig
+            break
         }
     }
-}
-
-private fun getSigningConfigForAGP3(project: Project, variant: ApplicationVariant): SigningConfig {
-    return getSigningConfigByAppVariant(variant)
-}
-
-private fun getSigningConfigForAGP4(agpVersion: String, project: Project, variant: ApplicationVariant): SigningConfig {
-    return getSigningConfigByAppVariant(variant)
-}
-
-private fun getSigningConfigByAppVariant(variant: ApplicationVariant): SigningConfig {
-    return SigningConfig(variant.signingConfig.storeFile, variant.signingConfig.storePassword, variant.signingConfig.keyAlias, variant.signingConfig.keyPassword)
+    if (dslConfig == null) {
+        val buildType = variant.buildType
+        if (buildType != null) {
+            dslConfig = android.buildTypes.findByName(buildType)?.signingConfig
+        }
+    }
+    return SigningConfig(dslConfig?.storeFile, dslConfig?.storePassword, dslConfig?.keyAlias, dslConfig?.keyPassword)
 }

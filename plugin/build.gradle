@@ -7,9 +7,8 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation gradleApi()
     implementation localGroovy()
-    // 用 gradle-api 替代完整 gradle 包，避免私有 API 牵扯
+    // 只依赖 AGP 公开接口（gradle-api），不依赖完整 gradle 包，AGP 8、AGP 9 通用
     compileOnly "com.android.tools.build:gradle-api:${versions.agp}"
-    compileOnly "com.android.tools.build:gradle:${versions.agp}"
 
     implementation deps.kotlin.stdlib
     // 直接 project 依赖 core 模块，简化迭代；发布时再切回 shadow jar 坐标

@@ -1,12 +1,14 @@
 package com.bytedance.android.plugin.tasks
 
-import com.android.build.gradle.api.ApplicationVariant
+import com.android.build.api.variant.ApplicationVariant
 import com.bytedance.android.aabresguard.commands.ObfuscateBundleCommand
 import com.bytedance.android.plugin.extensions.AabResGuardExtension
-import com.bytedance.android.plugin.internal.getBundleFilePath
+import com.bytedance.android.plugin.internal.getBundleFile
 import com.bytedance.android.plugin.internal.getSigningConfig
 import com.bytedance.android.plugin.model.SigningConfig
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import java.io.File
@@ -25,6 +27,8 @@ open class AabResGuardTask : DefaultTask() {
     @get:Internal
     var aabResGuard: AabResGuardExtension = project.extensions.getByName("aabResGuard") as AabResGuardExtension
     @get:Internal
+    private lateinit var bundleFileProvider: Provider<RegularFile>
+    @get:Internal
     private lateinit var bundlePath: Path
     @get:Internal
     private lateinit var obfuscatedBundlePath: Path
@@ -33,13 +37,15 @@ open class AabResGuardTask : DefaultTask() {
         description = "Assemble resource proguard for bundle file"
         group = "bundle"
         outputs.upToDateWhen { false }
+        // 本任务持有 AGP 的 Variant 对象和 project 引用，序列化不了。声明后 Gradle 会对含本任务的这次构建自动关掉配置缓存，其余构建不受影响
+        notCompatibleWithConfigurationCache("AabResGuardTask holds AGP Variant and Project references")
     }
 
-    fun setVariantScope(variant:ApplicationVariant) {
-        this.variant=variant;
-        // init bundleFile, obfuscatedBundlePath must init before task action.
-        bundlePath = getBundleFilePath(project, variant)
-        obfuscatedBundlePath = File(bundlePath.toFile().parentFile, aabResGuard.obfuscatedBundleFileName).toPath()
+    fun setVariantScope(variant: ApplicationVariant) {
+        this.variant = variant
+        // 只记下 Provider，任务执行时才取值；同时让本任务自动依赖「产出已签名 AAB」的那个任务
+        bundleFileProvider = getBundleFile(variant)
+        dependsOn(bundleFileProvider)
     }
 
     @Internal
@@ -48,7 +54,10 @@ open class AabResGuardTask : DefaultTask() {
     }
 
     @TaskAction
-    private fun execute() {
+    fun obfuscateBundle() {
+        // 混淆后的文件和原始 AAB 放在同一个目录。obfuscatedBundleFileName 要等用户配完扩展才有值，所以在执行时才算
+        bundlePath = bundleFileProvider.get().asFile.toPath()
+        obfuscatedBundlePath = File(bundlePath.toFile().parentFile, aabResGuard.obfuscatedBundleFileName).toPath()
         println(aabResGuard.toString())
         // init signing config
         signingConfig = getSigningConfig(project, variant)
@@ -82,8 +91,8 @@ open class AabResGuardTask : DefaultTask() {
 
     private fun prepareUnusedFile() {
         val simpleName = variant.name.replace("Release", "")
-        val name = simpleName[0].toLowerCase() + simpleName.substring(1)
-        val resourcePath = "${project.buildDir}/outputs/mapping/$name/release/unused.txt"
+        val name = simpleName[0].lowercaseChar() + simpleName.substring(1)
+        val resourcePath = "${project.layout.buildDirectory.get().asFile}/outputs/mapping/$name/release/unused.txt"
         val usedFile = File(resourcePath)
         if (usedFile.exists()) {
             println("find unused.txt : ${usedFile.absolutePath}")

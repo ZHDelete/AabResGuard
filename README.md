@@ -5,13 +5,21 @@
 >
 > 本 fork 把工具链整体推到 **AGP 8.x / Gradle 8.x / Bundletool 1.15** ，**不再受 material 1.6.0 限制**（实测 sample 用 `material:1.10.0` 跑通混淆任务，包大小 4.4MB → 4.2MB）。
 
-## 本次改动总览（2026-05-08）
+## 0.2.1：支持 AGP 9（2026-12-03）
+
+- 修复：AGP 9 上 `Failed to apply plugin 'com.bytedance.android.aabResGuard'`（`ApplicationExtensionImpl cannot be cast to AppExtension`）。插件改成只用 AGP 公开接口（`AndroidComponentsExtension`、`Variant.artifacts`、DSL），不再强转旧的 `AppExtension`，也不再反射 AGP 内部字段。
+- 实测通过：AGP 9.4.1 + Gradle 9.6、AGP 8.10.0 + Gradle 8.11.1。
+- 不再支持 AGP 7 以下；需要的话继续用 0.2.0 或更早版本。
+- 不再要求 AGP 出现在根工程 classpath 里（旧版靠读 classpath 判断 AGP 版本，现在不需要）。
+- 已知限制：混淆任务暂不兼容 Gradle 配置缓存。项目开着配置缓存时，打 AAB 的那次构建会打印一大段“configuration cache entry discarded”报告并跳过缓存，构建本身照常成功。
+
+## 本次改动总览（2026-05-08，0.2.0）
 
 ### 工具链升级
 | 组件 | 原版 | 本 fork |
 |---|---|---|
 | Gradle Wrapper | 6.7.1 | **8.7** |
-| Android Gradle Plugin | 4.1.0 | **8.5.2** |
+| Android Gradle Plugin | 4.1.0 | **8.5.2**（0.2.1 起 8.x、9.x 通用） |
 | Kotlin | 1.3.61 | **1.9.24** |
 | Bundletool | 0.10.0 | **1.15.6** |
 | aapt2-proto | 0.4.0 | **8.5.2-11315950** |
@@ -53,7 +61,7 @@
 |---|---|
 | JDK | 17 |
 | Gradle | 8.x（推荐 8.7+） |
-| AGP | 8.0+（推荐 8.5.2） |
+| AGP | 8.0+（已验证 8.10.0、9.4.1） |
 | compileSdk | 34+ |
 | minSdk | 21+ |
 

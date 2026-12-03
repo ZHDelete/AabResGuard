@@ -1,49 +1,15 @@
 package com.bytedance.android.plugin.internal
 
-import com.android.build.gradle.api.ApplicationVariant
-import org.gradle.api.Project
-import java.io.File
-import java.nio.file.Path
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.ApplicationVariant
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.Provider
 
-internal fun getBundleFilePath(project: Project, variant: ApplicationVariant): Path {
-    val agpVersion = getAGPVersion(project)
-    val flavor = variant.name
-    return when {
-        // AGP3.2.0 - 3.2.1: packageBundle task class is com.android.build.gradle.internal.tasks.BundleTask
-        // AGP3.3.0 - 3.3.2: packageBundle task class is com.android.build.gradle.internal.tasks.PackageBundleTask
-        agpVersion.startsWith("3.2") || agpVersion.startsWith("3.3") -> {
-            getBundleFileForAGP32To33(project, flavor).toPath()
-        }
-        // AGP3.4.0+: use FinalizeBundleTask sign bundle file
-        agpVersion.startsWith("3.4") || agpVersion.startsWith("3.5") -> {
-            getBundleFileForAGP34To35(project, flavor).toPath()
-        }
-        // AGP4.0+ 至 AGP8.x: finalBundleFile 是 RegularFileProperty，反射拿
-        else -> {
-            getBundleFileForAGP40After(project, flavor).toPath()
-        }
-    }
-}
-
-fun getBundleFileForAGP32To33(project: Project, flavor: String): File {
-    val bundleTaskName = "package${flavor.capitalize()}Bundle"
-    val bundleTask = project.tasks.getByName(bundleTaskName)
-    return File(bundleTask.property("bundleLocation") as File, bundleTask.property("fileName") as String)
-}
-
-fun getBundleFileForAGP34To35(project: Project, flavor: String): File {
-    // use FinalizeBundleTask to sign bundle file
-    val finalizeBundleTask = project.tasks.getByName("sign${flavor.capitalize()}Bundle")
-    // FinalizeBundleTask.finalBundleFile is the final bundle path
-    val location = finalizeBundleTask.property("finalBundleLocation") as File
-    return File(location, finalizeBundleTask.property("finalBundleFileName") as String)
-}
-
-fun getBundleFileForAGP40After(project: Project, flavor: String): File {
-    // use FinalizeBundleTask to sign bundle file
-    val finalizeBundleTask = project.tasks.getByName("sign${flavor.capitalize()}Bundle")
-    // FinalizeBundleTask.finalBundleFile is the final bundle path
-    val bundleFile = finalizeBundleTask.property("finalBundleFile")
-    val regularFile = bundleFile!!::class.java.getMethod("get").invoke(bundleFile)
-    return regularFile::class.java.getMethod("getAsFile").invoke(regularFile) as File
+/**
+ * 取这个变体最终（已签名）的 AAB 文件。
+ * 用 AGP 公开的 Artifacts 接口，不再反射 FinalizeBundleTask 的内部字段，AGP 8、AGP 9 通用。
+ * 返回的是 Provider，只在任务执行时才取值，同时自带「先等 AAB 产出」的任务依赖。
+ */
+internal fun getBundleFile(variant: ApplicationVariant): Provider<RegularFile> {
+    return variant.artifacts.get(SingleArtifact.BUNDLE)
 }
